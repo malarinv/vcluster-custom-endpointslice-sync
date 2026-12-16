@@ -330,6 +330,7 @@ func (s *customEndpointSliceSyncer) translate(ctx *synccontext.SyncContext, vObj
 
 	TranslateEndpointSlice(pObj, hostServiceName)
 	translateEndpointTargets(ctx, pObj)
+	normalizeEndpointConditions(pObj)
 	return pObj
 }
 
@@ -361,6 +362,22 @@ func applyEndpointSliceSpec(host, desired *discoveryv1.EndpointSlice) {
 	host.AddressType = desired.AddressType
 	host.Ports = desired.Ports
 	host.Endpoints = desired.Endpoints
+}
+
+// normalizeEndpointConditions makes the mirrored endpoints consumable by
+// clients that do not implement the EndpointSlice convention that a nil Ready
+// condition means ready. Traefik's Kubernetes Ingress provider, for example,
+// skips every endpoint whose Ready is nil or false, so a KubeElasti resolver
+// endpoint would never be programmed into the host load balancer and the
+// ingress would answer 404 while the app is scaled to zero. An explicit false
+// is preserved: the source operator said the endpoint is not ready.
+func normalizeEndpointConditions(endpointSlice *discoveryv1.EndpointSlice) {
+	for i := range endpointSlice.Endpoints {
+		if endpointSlice.Endpoints[i].Conditions.Ready == nil {
+			ready := true
+			endpointSlice.Endpoints[i].Conditions.Ready = &ready
+		}
+	}
 }
 
 func ExcludeVirtualEndpointSlice(eps *discoveryv1.EndpointSlice) bool {

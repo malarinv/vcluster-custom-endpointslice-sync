@@ -245,3 +245,32 @@ func TestStaleHostSlice(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeEndpointConditions(t *testing.T) {
+	ready := true
+	notReady := false
+	eps := &discoveryv1.EndpointSlice{
+		Endpoints: []discoveryv1.Endpoint{
+			{Addresses: []string{"10.42.0.10"}},
+			{Addresses: []string{"10.42.0.11"}, Conditions: discoveryv1.EndpointConditions{Ready: &notReady}},
+			{Addresses: []string{"10.42.0.12"}, Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+	}
+
+	normalizeEndpointConditions(eps)
+
+	for i, endpoint := range eps.Endpoints {
+		if endpoint.Conditions.Ready == nil {
+			t.Fatalf("endpoint %d still has a nil Ready condition", i)
+		}
+	}
+	if !*eps.Endpoints[0].Conditions.Ready {
+		t.Fatal("nil Ready should become true")
+	}
+	if *eps.Endpoints[1].Conditions.Ready {
+		t.Fatal("explicit false Ready must be preserved")
+	}
+	if !*eps.Endpoints[2].Conditions.Ready {
+		t.Fatal("explicit true Ready must be preserved")
+	}
+}
